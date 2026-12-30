@@ -55,8 +55,12 @@
 
     <section class="section">
       <div class="card">
-        <div class="status-area">
-          <button id="connectBtn" class="btn">Connect to Arm</button>
+        <div class="status-area" style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap">
+          <label for="baudRate">Baud</label>
+          <select id="baudRate" aria-label="Serial baud rate" style="background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:.7rem">
+            <option value="9600" selected>9600</option><option value="115200">115200</option><option value="57600">57600</option>
+          </select>
+          <button id="connectBtn" class="btn" type="button">Connect to Arm</button>
           <div id="connectionIndicator" class="status-indicator"></div>
           <span id="connectionStatus">Disconnected</span>
         </div>
@@ -80,6 +84,7 @@
   <script>
     // --- UI Element References ---
     const connectBtn = document.getElementById('connectBtn');
+    const baudRate = document.getElementById('baudRate');
     const connectionIndicator = document.getElementById('connectionIndicator');
     const connectionStatus = document.getElementById('connectionStatus');
     const tempValue = document.getElementById('tempValue');
@@ -128,17 +133,20 @@
     // --- Web Serial Logic ---
     connectBtn.addEventListener('click', async () => {
       if (port) {
-        if (reader) reader.cancel();
+        if (reader) { try { await reader.cancel(); } catch (_) {} }
         await port.close();
         port = reader = undefined;
         connectBtn.textContent = 'Connect to Arm';
         connectionIndicator.classList.remove('connected');
         connectionStatus.textContent = 'Disconnected';
+        baudRate.disabled = false;
         return;
       }
       try {
+        if (!('serial' in navigator)) throw new Error('Web Serial is unavailable. Use a supported desktop browser over HTTPS.');
         port = await navigator.serial.requestPort();
-        await port.open({ baudRate: 9600 });
+        await port.open({ baudRate: Number(baudRate.value) });
+        baudRate.disabled = true;
         const textDecoder = new TextDecoderStream();
         port.readable.pipeTo(textDecoder.writable);
         reader = textDecoder.readable.getReader();
@@ -147,6 +155,7 @@
         connectionStatus.textContent = 'Connected';
         listenForData();
       } catch (error) {
+        baudRate.disabled = false;
         console.error('Connection Error:', error);
       }
     });
