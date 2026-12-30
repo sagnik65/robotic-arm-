@@ -75,66 +75,147 @@
 </head>
 <body>
 
-  <header class="header"> </header>
+  <header class="header">
+    <div class="container">
+      <nav class="nav" aria-label="Main navigation">
+        <a class="nav-brand" href="index.html">Robotic Arm</a>
+        <div class="nav-links">
+          <a href="index.html">3D Showcase</a><a href="build.html">The Build</a>
+          <a href="manual.html">Manual Control</a><a href="sequences.html">Sequences</a>
+          <a href="history.html" aria-current="page">History & Data</a>
+        </div>
+      </nav>
+    </div>
+  </header>
 
   <main class="container">
-    <header class="page-header">
-      <h1>Arm Status & History Log</h1>
-    </header>
-
-    <section class="section" style="display: flex; gap: 1rem;">
-      <button id="connectBtn" class="btn primary">Connect to Arm</button>
-      <button id="downloadBtn" class="btn secondary">Download Report</button>
+    <header class="page-header"><h1>Arm Status & History Log</h1><p>Read incoming serial messages, monitor sensor output and export a session report.</p></header>
+    <section class="section" style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap">
+      <label for="baudRate" class="status-label">Baud rate</label>
+      <select id="baudRate" class="btn secondary" aria-label="Serial baud rate">
+        <option value="9600" selected>9600</option><option value="115200">115200</option><option value="57600">57600</option>
+      </select>
+      <button id="connectBtn" class="btn primary" type="button">Connect to Arm</button>
+      <button id="downloadBtn" class="btn secondary" type="button">Download Report</button>
     </section>
-
-    <section class="section"> </section>
-    <section class="section"> </section>
+    <section class="section card">
+      <div class="status-grid">
+        <div class="status-item"><span id="connectionIndicator" class="status-indicator disconnected" aria-hidden="true"></span><div><div class="status-label">Serial connection</div><strong id="connectionStatus">Disconnected</strong></div></div>
+        <div><div class="status-label">Latest serial message</div><strong id="lastCommand">—</strong></div>
+        <div><div class="status-label">Latest sensor reading</div><strong id="liveSensor">Waiting for data</strong></div>
+      </div>
+    </section>
+    <section class="section">
+      <h2 class="section-title">Connection log</h2>
+      <pre id="logBox" class="log-box" role="log" aria-live="polite">Not connected. Choose a baud rate and connect to a compatible serial device.</pre>
+      <p style="color:var(--muted);line-height:1.6">This page is a read-only serial monitor. It displays incoming lines and recognises messages in the form <code>TEMP:24.5</code>. It does not move servos or send control commands. Web Serial requires a supported desktop browser and a secure context; the connected firmware must use the selected baud rate.</p>
+    </section>
   </main>
 
   <footer class="footer"> </footer>
 
   <script>
-    // --- UI ELEMENT REFERENCES ---
     const connectBtn = document.getElementById('connectBtn');
-    const downloadBtn = document.getElementById('downloadBtn'); // NEW
+    const downloadBtn = document.getElementById('downloadBtn');
+    const baudRate = document.getElementById('baudRate');
     const connectionIndicator = document.getElementById('connectionIndicator');
     const connectionStatus = document.getElementById('connectionStatus');
     const lastCommand = document.getElementById('lastCommand');
     const liveSensor = document.getElementById('liveSensor');
     const logBox = document.getElementById('logBox');
+    let port = null, reader = null, keepReading = false, readTask = null;
+    const logEntries = [];
 
-    let port, reader, writer;
-
-    function addToLog(message) { /* ... same as before ... */ }
-
-    // NEW: Event listener for the download button
-    downloadBtn.addEventListener('click', () => {
-        const logContent = logBox.innerText;
-        if (!logContent) {
-            alert('Log is empty. Nothing to download.');
-            return;
+    function addToLog(message) {
+      const line = '[' + new Date().toLocaleTimeString() + '] ' + message;
+      logEntries.push(line);
+      logBox.textContent = logEntries.join('\n');
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+    function setConnectionState(connected) {
+      connectionIndicator.classList.toggle('connected', connected);
+      connectionIndicator.classList.toggle('disconnected', !connected);
+      connectionStatus.textContent = connected ? 'Connected' : 'Disconnected';
+      connectBtn.textContent = connected ? 'Disconnect' : 'Connect to Arm';
+      baudRate.disabled = connected;
+    }
+    async function readSerial() {
+      const decoder = new TextDecoder();
+      let buffer = '';
+      try {
+        while (keepReading && port && port.readable && reader) {
+          const result = await reader.read();
+          if (result.done) break;
+          buffer += decoder.decode(result.value, { stream: true });
+          const lines = buffer.split(/\r?\n/);
+          buffer = lines.pop() || '';
+          for (const rawLine of lines) {
+            const message = rawLine.trim();
+            if (!message) continue;
+            lastCommand.textContent = message;
+            if (message.startsWith('TEMP:')) {
+              const value = Number(message.slice(5));
+              liveSensor.textContent = Number.isFinite(value) ? value.toFixed(1) + ' °C' : 'Invalid temperature value';
+            } else liveSensor.textContent = message;
+            addToLog('RX  ' + message);
+          }
         }
-
-        // Create a blob (a file-like object) from the log content
-        const blob = new Blob([logContent], { type: 'text/plain;charset=utf-8' });
-        
-        // Create a temporary link element to trigger the download
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(blob);
-        
-        // Set the filename for the download (e.g., arm_report_2025-08-30.txt)
-        const timestamp = new Date().toISOString().slice(0, 10);
-        link.download = `arm_report_${timestamp}.txt`;
-        
-        // Trigger the download and then remove the temporary link
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(link.href); // Clean up the blob URL
+        if (buffer.trim()) {
+          const message = buffer.trim();
+          lastCommand.textContent = message;
+          liveSensor.textContent = message.startsWith('TEMP:') ? message.slice(5) + ' °C' : message;
+          addToLog('RX  ' + message);
+        }
+      } catch (error) {
+        if (keepReading) addToLog('Read error: ' + error.message);
+      } finally {
+        try { if (reader) reader.releaseLock(); } catch (_) {}
+        reader = null;
+      }
+    }
+    async function disconnect() {
+      keepReading = false;
+      if (reader) { try { await reader.cancel(); } catch (_) {} }
+      if (readTask) { try { await readTask; } catch (_) {} }
+      if (port) { try { await port.close(); } catch (error) { addToLog('Close error: ' + error.message); } }
+      port = null; reader = null; readTask = null;
+      setConnectionState(false);
+      addToLog('Disconnected.');
+    }
+    connectBtn.addEventListener('click', async () => {
+      if (port) { await disconnect(); return; }
+      if (!('serial' in navigator)) {
+        addToLog('Web Serial is unavailable. Use a supported desktop browser over HTTPS.');
+        return;
+      }
+      try {
+        port = await navigator.serial.requestPort();
+        await port.open({ baudRate: Number(baudRate.value) });
+        if (!port.readable) throw new Error('The selected serial device is not readable.');
+        reader = port.readable.getReader();
+        keepReading = true;
+        setConnectionState(true);
+        addToLog('Connected at ' + baudRate.value + ' baud. Listening for incoming data.');
+        readTask = readSerial();
+      } catch (error) {
+        addToLog('Connection error: ' + error.message);
+        if (port) { try { await port.close(); } catch (_) {} }
+        port = null; reader = null; keepReading = false;
+        setConnectionState(false);
+      }
     });
-
-    connectBtn.addEventListener('click', async () => { /* ... same as before ... */ });
-    async function listenForData() { /* ... same as before ... */ }
+    downloadBtn.addEventListener('click', () => {
+      if (!logEntries.length) { alert('The connection log is empty. Connect to a device first.'); return; }
+      const blob = new Blob([logEntries.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'robotic-arm-serial-log-' + new Date().toISOString().slice(0, 10) + '.txt';
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      addToLog('Log report downloaded.');
+    });
+    if (!('serial' in navigator)) addToLog('Web Serial is not supported in this browser. Live monitoring requires a supported desktop browser.');
   </script>
 </body>
 </html>
