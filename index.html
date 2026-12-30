@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Humanoid Arm Project - 3D Showcase</title>
+  <title>Robotic Arm — Interactive 3D Showcase</title>
   <style>
     :root {
       --bg: #111827; --card: #1f2937; --text: #f9fafb; --muted: #9ca3af; --accent: #38bdf8; --border: #374151;
@@ -40,7 +40,20 @@
   </style>
 </head>
 <body>
-  <header class="header"> </header>
+  <header class="header">
+    <div class="container">
+      <nav class="nav" aria-label="Main navigation">
+        <a class="nav-brand" href="index.html">Robotic Arm <span aria-hidden="true">↗</span></a>
+        <div class="nav-links">
+          <a href="index.html" aria-current="page">3D Showcase</a>
+          <a href="build.html">The Build</a>
+          <a href="manual.html">Manual Control</a>
+          <a href="sequences.html">Sequences</a>
+          <a href="history.html">History</a>
+        </div>
+      </nav>
+    </div>
+  </header>
   <main>
     <section class="hero-3d">
       <canvas id="bg-canvas"></canvas>
@@ -50,7 +63,28 @@
         <a href="build.html" class="btn">Explore the Full Build</a>
       </div>
     </section>
-    <section class="content-section"> </section>
+    <section class="content-section">
+      <div class="container">
+        <h2 class="section-title">Explore the build</h2>
+        <div class="feature-grid">
+          <article class="feature-card">
+            <h3>Interactive 3D model</h3>
+            <p>Rotate the model and zoom in to inspect the gripper assembly from different angles.</p>
+          </article>
+          <article class="feature-card">
+            <h3>Build notes</h3>
+            <p>Review the components, assembly notes and project documentation behind the prototype.</p>
+            <a class="btn" href="build.html">Explore the build</a>
+          </article>
+          <article class="feature-card">
+            <h3>Control interface</h3>
+            <p>Open the manual-control and sequence pages to review the browser control interface.</p>
+            <a class="btn" href="manual.html">Open controls</a>
+          </article>
+        </div>
+        <p style="color:var(--muted);text-align:center;margin:2rem auto 0;max-width:760px">The 3D viewer is a visual showcase. Physical movement requires the connected controller hardware and a supported local control environment.</p>
+      </div>
+    </section>
   </main>
   
   <script type="importmap">
@@ -91,7 +125,7 @@
     const loader = new GLTFLoader();
     
     // --- THIS IS THE UPDATED LINE ---
-    loader.load('https://github.com/sagnik65/robotic-arm-/raw/refs/heads/main/Robotic%20Gripper_ROBOT%203D%20PRINT_.glb', (gltf) => {
+    loader.load('https://raw.githubusercontent.com/sagnik65/robotic-arm-/main/Robotic%20Gripper_ROBOT%203D%20PRINT_.glb', (gltf) => {
         const model = gltf.scene;
         const box = new THREE.Box3().setFromObject(model);
         const center = box.getCenter(new THREE.Vector3());
