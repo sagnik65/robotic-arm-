@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>History & Data - Humanoid Arm Project</title>
+  <title>History & Data — Robotic Arm | Sagnik Basu</title>
   <meta name="description" content="Live data, status, and history log from the Web-Controlled Robotic Arm.">
-  <meta name="author" content="Your Name">
+  <meta name="author" content="Sagnik Basu">
   <style>
     /* --- Basic Setup & Theme (Same as other pages) --- */
     :root {
@@ -112,7 +112,7 @@
     </section>
   </main>
 
-  <footer class="footer"> </footer>
+  <footer class="footer"><div class="container"><p>© <span id="year"></span> Sagnik Basu · Robotic Arm Project</p><p><a href="index.html">Back to 3D showcase</a></p></div></footer>
 
   <script>
     const connectBtn = document.getElementById('connectBtn');
@@ -169,8 +169,17 @@
       } catch (error) {
         if (keepReading) addToLog('Read error: ' + error.message);
       } finally {
+        const endedUnexpectedly = keepReading;
+        keepReading = false;
         try { if (reader) reader.releaseLock(); } catch (_) {}
         reader = null;
+        if (endedUnexpectedly && port) {
+          try { await port.close(); } catch (_) {}
+          port = null;
+          readTask = null;
+          setConnectionState(false);
+          addToLog('Serial stream ended. The device may have disconnected.');
+        }
       }
     }
     async function disconnect() {
@@ -216,6 +225,7 @@
       addToLog('Log report downloaded.');
     });
     if (!('serial' in navigator)) addToLog('Web Serial is not supported in this browser. Live monitoring requires a supported desktop browser.');
+    document.getElementById('year').textContent = new Date().getFullYear();
   </script>
 </body>
 </html>
